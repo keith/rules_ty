@@ -1,0 +1,43 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("//ty:defs.bzl", "ty_test")
+
+py_library(
+    name = "lib",
+    srcs = ["lib.py"],
+    pyi_srcs = ["lib.pyi"],
+)
+
+py_library(
+    name = "consumer",
+    srcs = ["consumer.py"],
+    deps = [":lib"],
+)
+
+ty_test(
+    name = "types",
+    targets = [":consumer"],
+)
+
+py_library(
+    name = "invalid",
+    testonly = True,
+    srcs = ["invalid.py"],
+    tags = ["manual"],
+)
+
+ty_test(
+    name = "invalid_types",
+    tags = ["manual"],
+    targets = [":invalid"],
+)
+
+py_binary(
+    name = "check_failures",
+    testonly = True,
+    srcs = ["check_failures.py"],
+)
+
+ty_test(
+    name = "check_failures_types",
+    targets = [":check_failures"],
+)

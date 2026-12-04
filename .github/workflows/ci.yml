@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '3 11 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Bazel ${{ matrix.bazel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bazel: ['8.0.0', '8.x', '9.0.0', '9.x', latest, last_rc, rolling, last_green]
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: bazelisk test //...
+      - run: bazelisk build --config=ty //...
+      - name: Verify ty rejects invalid Python
+        run: ./tests/check_failures.py
+
+      - name: Check macOS targets on a Linux execution platform
+        run: >-
+          bazelisk test --config=ty
+          --host_platform=//tests/platforms:macos_arm64
+          --platforms=//tests/platforms:macos_arm64
+          --extra_execution_platforms=//tests/platforms:linux_x86_64
+          //tests/native_extension:codec //tests/native_extension:codec_types
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bazelisk test //...
+      - run: bazelisk build --config=ty //...
+      - name: Verify ty rejects invalid Python
+        run: ./tests/check_failures.py
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bazelisk test //...
+      - run: bazelisk build --config=ty //...
+      - name: Verify ty rejects invalid Python
+        shell: bash
+        run: ./tests/check_failures.py
+
+  required:
+    name: CI status
+    needs: [test, macos, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all test jobs passed
+        env:
+          LINUX: ${{ needs.test.result }}
+          MACOS: ${{ needs.macos.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "Linux matrix=$LINUX macOS=$MACOS Windows=$WINDOWS"
+          [[ "$LINUX" == success && "$MACOS" == success && "$WINDOWS" == success ]]

@@ -1,0 +1,2 @@
+build:ty --aspects=@rules_ty//ty:defs.bzl%ty_aspect
+build:ty --output_groups=+ty

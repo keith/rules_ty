@@ -1,0 +1,23 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+load("//ty:defs.bzl", "ty_test")
+
+py_binary(
+    name = "aspect_runner",
+    srcs = ["aspect_runner.py"],
+    visibility = ["//ty:__pkg__"],
+)
+
+py_binary(
+    name = "ty_test_runner",
+    srcs = ["ty_test_runner.py"],
+    visibility = ["//ty:__pkg__"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+ty_test(
+    name = "runners_types",
+    targets = [
+        ":aspect_runner",
+        ":ty_test_runner",
+    ],
+)

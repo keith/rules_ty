@@ -1,0 +1,34 @@
+load("@rules_python//python:defs.bzl", "py_library")
+load("//ty:defs.bzl", "ty_test")
+
+# A compiled extension would supply _codec at runtime. Its stub supplies the
+# interface needed to check the Python wrapper.
+py_library(
+    name = "codec_stub",
+    pyi_srcs = ["_codec.pyi"],
+)
+
+py_library(
+    name = "codec",
+    srcs = ["codec.py"],
+    pyi_deps = [":codec_stub"],
+)
+
+ty_test(
+    name = "codec_types",
+    targets = [":codec"],
+)
+
+py_library(
+    name = "invalid",
+    testonly = True,
+    srcs = ["invalid.py"],
+    pyi_deps = [":codec_stub"],
+    tags = ["manual"],
+)
+
+ty_test(
+    name = "invalid_types",
+    tags = ["manual"],
+    targets = [":invalid"],
+)
