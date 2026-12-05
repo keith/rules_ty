@@ -1,0 +1,33 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("//ty:defs.bzl", "ty_test")
+
+py_library(
+    name = "modules",
+    srcs = [
+        "first/shared_module.py",
+        "last/shared_module.py",
+    ],
+    # The first search root must take precedence over its alphabetical order.
+    # do not sort
+    imports = [
+        "last",
+        "first",
+    ],
+)
+
+py_library(
+    name = "consumer",
+    srcs = ["consumer.py"],
+    deps = [":modules"],
+)
+
+py_test(
+    name = "runtime",
+    srcs = ["runtime.py"],
+    deps = [":modules"],
+)
+
+ty_test(
+    name = "types",
+    targets = [":consumer"],
+)

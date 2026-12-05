@@ -31,6 +31,10 @@ jobs:
       - name: Verify ty rejects invalid Python
         run: ./tests/check_failures.py
 
+      - name: Test a materialized Python launcher
+        if: matrix.bazel == 'latest'
+        run: bazelisk test --run_under="$PWD/tests/stdlib_shadow/materialize.sh" //tests/stdlib_shadow:types
+
       - name: Check macOS targets on a Linux execution platform
         run: >-
           bazelisk test --config=ty

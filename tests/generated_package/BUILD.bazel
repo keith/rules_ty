@@ -1,0 +1,45 @@
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+load("//ty:defs.bzl", "ty_test")
+load(":stub.bzl", "generated_module")
+
+generated_module(
+    name = "generate",
+    stub = "generated.pyi",
+    implementation = "generated.py",
+)
+
+py_library(
+    name = "library",
+    srcs = [
+        "__init__.py",
+        "consumer.py",
+        ":generated.py",
+    ],
+    imports = [".."],
+    pyi_srcs = [":generated.pyi"],
+)
+
+py_test(
+    name = "runtime",
+    srcs = ["runtime.py"],
+    deps = [":library"],
+)
+
+ty_test(
+    name = "types",
+    config = ":pyproject.toml",
+    targets = [":library"],
+)
+
+py_library(
+    name = "invalid",
+    srcs = ["invalid.py"],
+    tags = ["manual"],
+    deps = [":library"],
+)
+
+ty_test(
+    name = "invalid_types",
+    tags = ["manual"],
+    targets = [":invalid"],
+)

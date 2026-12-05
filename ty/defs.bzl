@@ -1,50 +1,70 @@
 """Bazel aspect and test for the ty Python type checker."""
 
 load("@rules_python//python:defs.bzl", "PyInfo")
-load(":test_test.bzl", _ty_test = "ty_test")
+load("//ty/private:sources.bzl", "direct_sources", "is_python_source")
+load(":ty_test.bzl", _ty_test = "ty_test")
 
 ty_test = _ty_test
 
+def _logical_path(file):
+    if file.short_path.startswith("../"):
+        return "external/" + file.short_path[3:]
+    return file.short_path
+
+def _join(root, path):
+    return "/".join([p for p in [root, path] if p]) or "."
+
 def _ty_impl(target, ctx):
-    if PyInfo not in target:
+    if target.label.workspace_root or PyInfo not in target:
         return []
 
     info = target[PyInfo]
-    srcs = info.direct_original_sources.to_list() + info.direct_pyi_files.to_list()
+    srcs = direct_sources(target, info).to_list()
     reports = []
-    if srcs:
+    if srcs and not any([tag in ctx.rule.attr.tags for tag in ctx.attr._suppression_tags]):
         report = ctx.actions.declare_file(ctx.label.name + ".ty.ok")
-        inputs = depset(srcs, transitive = [info.transitive_original_sources, info.transitive_pyi_files])
+        inputs = depset(srcs, transitive = [info.transitive_original_sources, info.transitive_pyi_files, info.transitive_sources])
         roots = {}
-
-        # ty requires each search path to exist in the action sandbox.
-        input_dirs = {".": True}
+        python_roots = {}
         for f in inputs.to_list():
-            directory = f.dirname
-            for _ in directory.split("/"):
-                if not directory or directory in input_dirs:
-                    break
-                input_dirs[directory] = True
-                directory = directory.rpartition("/")[0]
-            root = "/".join([part for part in [f.root.path, f.owner.workspace_root] if part])
-            roots[root or "."] = True
+            repo = f.owner.workspace_root
+            roots.setdefault(repo, {})[f.root.path] = None
+            if is_python_source(f):
+                python_roots.setdefault(repo, {})[f.root.path] = None
 
+        # Keep rules_python's import order, followed by the repository roots.
+        search_paths = []
         for path in info.imports.to_list():
             repo, _, suffix = path.partition("/")
-            rel = suffix if repo == ctx.workspace_name or repo == "_main" else "external/" + path
-            for prefix in ["", ctx.bin_dir.path]:
-                directory = "/".join([p for p in [prefix, rel] if p]) or "."
-                if directory in input_dirs:
-                    roots[directory] = True
+            repo = "" if repo in [ctx.workspace_name, "_main"] else "external/" + repo
+            logical = _join(repo, suffix)
+            search_paths.append((logical, [_join(base, logical) for base in sorted(roots.get(repo, {}))]))
+        for repo in sorted(roots):
+            search_paths.append((repo or ".", [_join(base, repo) for base in sorted(roots[repo])]))
 
-        args = ctx.actions.args()
-        args.add_all(sorted(roots), before_each = "--extra-search-path")
-        args.add_all(srcs)
-        args.set_param_file_format("multiline")
-        args.use_param_file("@%s", use_always = True)
+        config = getattr(ctx.file, "_config", None)
+        if config:
+            inputs = depset([config], transitive = [inputs, ctx.attr._config[DefaultInfo].data_runfiles.files])
+
+        # A package can span execroot directories only if its repository
+        # supplies Python files from more than one artifact root.
+        layout = {}
+        if any([len(bases) > 1 for bases in python_roots.values()]):
+            layout = {f.path: _logical_path(f) for f in inputs.to_list()}
+
+        spec = ctx.actions.args()
+        spec.add(json.encode({
+            "args": ctx.attr._args,
+            "config": config.path if config else None,
+            "layout": layout,
+            "roots": search_paths,
+            "sources": [f.path for f in srcs],
+        }))
+        spec.set_param_file_format("multiline")
+        spec.use_param_file("%s", use_always = True)
         ctx.actions.run(
             executable = ctx.executable._runner,
-            arguments = [ctx.file._ty.path, report.path, args],
+            arguments = [ctx.file._ty.path, report.path, spec],
             inputs = inputs,
             tools = [ctx.file._ty],
             outputs = [report],
@@ -60,11 +80,26 @@ def _ty_impl(target, ctx):
     ]
     return [OutputGroupInfo(ty = depset(reports, transitive = upstream))]
 
-ty_aspect = aspect(
-    implementation = _ty_impl,
-    attr_aspects = ["deps"],
-    attrs = {
-        "_runner": attr.label(default = "//ty/private:aspect_runner", executable = True, cfg = "exec"),
-        "_ty": attr.label(default = "@ty_binaries//:ty", allow_single_file = True, cfg = "exec"),
-    },
-)
+def make_ty_aspect(suppression_tags = [], args = [], config = None):
+    """Configure which Python targets in the main repository receive a ty check.
+
+    Args:
+        suppression_tags: Skip checking targets carrying any of these tags.
+        args: Additional arguments to ty check.
+        config: Optional pyproject.toml or ty TOML configuration file.
+
+    Returns:
+        An aspect exposing the ty output group.
+    """
+    return aspect(
+        implementation = _ty_impl,
+        attr_aspects = ["deps"],
+        attrs = {
+            "_args": attr.string_list(default = args),
+            "_suppression_tags": attr.string_list(default = suppression_tags),
+            "_runner": attr.label(default = "//ty/private:aspect_runner", executable = True, cfg = "exec"),
+            "_ty": attr.label(default = "@ty_binaries//:ty", allow_single_file = True, cfg = "exec"),
+        } | ({"_config": attr.label(default = config, allow_single_file = [".toml"])} if config else {}),
+    )
+
+ty_aspect = make_ty_aspect()

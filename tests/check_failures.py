@@ -25,9 +25,48 @@ def expect_failure(args: list[str], expected_code: int) -> None:
 
 
 if __name__ == "__main__":
-    expect_failure(["test", "--test_output=errors", "//tests:invalid_types"], 3)
-    expect_failure(
-        ["test", "--test_output=errors", "//tests/native_extension:invalid_types"], 3
+    external_actions = subprocess.check_output(
+        [
+            "bazelisk",
+            "aquery",
+            "--config=ty",
+            "mnemonic(TyCheck, @rules_python//python/runfiles)",
+            "--output=text",
+        ],
+        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
     )
-    expect_failure(["build", "--config=ty", "//tests:invalid"], 1)
-    expect_failure(["build", "--config=ty", "//tests/native_extension:invalid"], 1)
+    if external_actions.strip():
+        sys.exit("The aspect registered a TyCheck action for an external library")
+
+    for package in (
+        "//tests",
+        "//tests/native_extension",
+        "//tests/wheel",
+        "//tests/generated_package",
+        "//tests/generated_sources",
+    ):
+        expect_failure(["test", "--test_output=errors", package + ":invalid_types"], 3)
+        expect_failure(["build", "--config=ty", package + ":invalid"], 1)
+    subprocess.run(
+        [
+            "bazelisk",
+            "build",
+            "--aspects=//tests/wheel:aspect.bzl%wheel_aspect",
+            "--output_groups=ty",
+            "//tests/wheel:direct_only",
+        ],
+        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
+        check=True,
+    )
+
+    subprocess.run(
+        [
+            "bazelisk",
+            "build",
+            "--aspects=//tests/generated_package:stub.bzl%configured_aspect",
+            "--output_groups=ty",
+            "//tests/generated_package:library",
+        ],
+        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
+        check=True,
+    )

@@ -1,0 +1,40 @@
+load("@rules_python//python:defs.bzl", "py_library")
+load("//ty:defs.bzl", "ty_test")
+load(":generator.bzl", "generate")
+
+generate(
+    name = "valid",
+    content = "value: int = 1\n",
+)
+
+ty_test(
+    name = "direct_types",
+    targets = [":valid"],
+)
+
+generate(
+    name = "invalid",
+    content = "value: int = 'invalid'\n",
+    tags = ["manual"],
+)
+
+py_library(
+    name = "consumer",
+    srcs = ["consumer.py"],
+    tags = ["manual"],
+    deps = [":invalid"],
+)
+
+ty_test(
+    name = "invalid_types",
+    tags = ["manual"],
+    targets = [
+        ":consumer",
+        ":invalid",
+    ],
+)
+
+ty_test(
+    name = "consumer_types",
+    targets = [":consumer"],
+)

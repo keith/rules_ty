@@ -1,0 +1,70 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("//ty:defs.bzl", "ty_test")
+load(":wheel.bzl", "wheel")
+
+py_binary(
+    name = "install",
+    srcs = ["install.py"],
+)
+
+filegroup(
+    name = "config",
+    srcs = ["pyproject.toml"],
+    data = ["config_data/marker.txt"],
+)
+
+wheel(
+    name = "installed",
+    stub = "api.pyi",
+)
+
+py_library(
+    name = "consumer",
+    srcs = ["consumer.py"],
+    imports = ["optional_generated_modules"],
+    deps = [":installed"],
+)
+
+ty_test(
+    name = "consumer_types",
+    targets = [":consumer"],
+)
+
+py_library(
+    name = "invalid",
+    srcs = ["invalid.py"],
+    tags = ["manual"],
+    deps = [":installed"],
+)
+
+ty_test(
+    name = "invalid_types",
+    tags = ["manual"],
+    targets = [":invalid"],
+)
+
+py_library(
+    name = "suppressed",
+    srcs = ["invalid.py"],
+    tags = [
+        "manual",
+        "skip-ty",
+    ],
+    deps = [":installed"],
+)
+
+py_library(
+    name = "direct_only",
+    srcs = [
+        "consumer.py",
+        "version_guard.py",
+    ],
+    tags = ["manual"],
+    deps = [":suppressed"],
+)
+
+ty_test(
+    name = "direct_only_types",
+    config = ":config",
+    targets = [":direct_only"],
+)

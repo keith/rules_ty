@@ -1,10 +1,19 @@
-load("@rules_python//python:defs.bzl", "py_binary")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("//ty:defs.bzl", "ty_test")
 
 py_binary(
     name = "aspect_runner",
     srcs = ["aspect_runner.py"],
-    visibility = ["//ty:__pkg__"],
+    # Consumers can instantiate make_ty_aspect in their own packages.
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "aspect_runner_test",
+    srcs = [
+        "aspect_runner.py",
+        "aspect_runner_test.py",
+    ],
 )
 
 py_binary(

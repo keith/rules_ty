@@ -26,14 +26,25 @@ def _main() -> int:
     root = Path(os.environ["TEST_SRCDIR"])
     if os.environ.get("RUNFILES_MANIFEST_ONLY") == "1":
         root = temp / "sources"
-        for source in inputs["sources"]:
+        for source in inputs["inputs"]:
             destination = root / source
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(locate(source), destination)
+            origin = locate(source)
+            if origin.is_dir():
+                shutil.copytree(origin, destination, dirs_exist_ok=True)
+            else:
+                shutil.copyfile(origin, destination)
 
     args = []
+    if config := os.environ.get("RULES_TY_CONFIG"):
+        config_file = root / config
+        if config_file.name == "pyproject.toml":
+            args.extend(["--project", str(config_file.parent)])
+        else:
+            args.extend(["--config-file", str(config_file)])
     for path in inputs["roots"]:
-        args.extend(["--extra-search-path", path])
+        if (root / path).is_dir():
+            args.extend(["--extra-search-path", path])
     args.extend(inputs["sources"])
     params = temp / "ty.args"
     params.write_text("\n".join(args) + "\n", encoding="utf-8")
