@@ -35,6 +35,9 @@ def _main() -> int:
             else:
                 shutil.copyfile(origin, destination)
 
+    # ty canonicalizes its import roots. Match their casing on Windows so it
+    # recognizes checked files as members of their packages.
+    root = root.resolve()
     args = []
     if config := os.environ.get("RULES_TY_CONFIG"):
         config_file = root / config
