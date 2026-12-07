@@ -4,15 +4,15 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 visibility("private")
 
-_VERSION = "1.1.0"
+_VERSION = "1.3.0"
 
 _RELEASES = {
-    "aarch64-apple-darwin": ("macos", "aarch64", "851da936d2215a7337607d92bff755d54f31064c1aabd14493b09f520b00306b"),
-    "aarch64-pc-windows-msvc": ("windows", "aarch64", "2d5a855e17215b46a52681aca491f0ebab0403f6a5b69fccfc4d6117a5f426db"),
-    "aarch64-unknown-linux-musl": ("linux", "aarch64", "8e9a2c5d24f5b307cf147d27e395949b1763078963ccfda6184b6c53deb44dba"),
-    "x86_64-apple-darwin": ("macos", "x86_64", "ca55cda4d53fbc120570770d09533aca2bffe21a95f0ca4a0a6674fb09f08381"),
-    "x86_64-pc-windows-msvc": ("windows", "x86_64", "cc813cf1a44aab0e331010712cb805837ea8c670f8e3123cc84a69902c2d401b"),
-    "x86_64-unknown-linux-musl": ("linux", "x86_64", "8e509dbf97207fa1cf58641b7ab521e82d94c4577e64c2c2fab78001c5f85a70"),
+    "aarch64-apple-darwin": ("macos", "aarch64", "19aa0440f0c143d710f49f9eaed76c2c595c91022f56f8322ef4906bea30dee1"),
+    "aarch64-pc-windows-msvc": ("windows", "aarch64", "b55e8716fe9850e591c8441d93bb5cb80a4162659fe6ecbfe44fedf8ff1f77c8"),
+    "aarch64-unknown-linux-musl": ("linux", "aarch64", "4438e34587ae97ecf74f8b5f815a190edd4bcad4914e3ef9496d4f8cf3e4205e"),
+    "x86_64-apple-darwin": ("macos", "x86_64", "57155186abc5128c9f026dc754a25a7960b3d4aaa3486d2dbe030c84e4d1f5d0"),
+    "x86_64-pc-windows-msvc": ("windows", "x86_64", "510d563c43348b9166f7ffd2db83910855f14867b5db00ef91a2ae5867cd862f"),
+    "x86_64-unknown-linux-musl": ("linux", "x86_64", "117063670da3369154612c5d6a3519d502b30a8329e4d9069224fb05395e2501"),
 }
 
 def _hub_impl(rctx):
