@@ -14,28 +14,62 @@ use the provided aspect:
 bazel build //app:library --aspects=@rules_ty//ty:defs.bzl%ty_aspect --output_groups=+ty
 ```
 
-If this is the workflow you prefer, you should add the aspect to your `.bazelrc` file:
+To run this for every build, you can add it to your `.bazelrc`:
 
 ```
 build --aspects=@rules_ty//ty:defs.bzl%ty_aspect
 build --output_groups=+ty
 ```
 
+You can also create a `ty_aspect` with some custom behavior if needed:
+
+```bzl
+load("@rules_ty//ty:defs.bzl", "ty_aspect")
+
+ty_aspect = make_ty_aspect(
+    # Optionally list extra arguments to pass to ty
+    args = [...],
+    # Optionally specify a config file
+    config_file = "//:pyproject.toml",
+    # Optionally specify tags that disables ty if the target has them
+    suppression_tags = ["skip-ty"],
+)
+```
+
+Then specify your aspect path instead with
+`--aspects=//path/to:ty_aspect.bzl%ty_aspect`.
+
 ### Tests
 
 If you would prefer to run `ty` as a test target, you can use the
 `ty_test` rule:
 
-```starlark
+```bzl
 load("@rules_ty//ty:defs.bzl", "ty_test")
 
 ty_test(
     name = "library_types_test",
     targets = [":library"],
+    # Optional config file
+    # config = "//:pyproject.toml"
 )
 ```
 
-Run `bazel test :types`. Each Python target in the `deps` graph gets a
-separately cached check of its own sources and stubs, with its transitive
-Python sources and import paths available for resolving imports. A type
-error fails the build phase of the test and prints ty's diagnostic.
+You need to enumerate all the `targets` you want to run `ty` on,
+so this is likely best done in some company specific macro:
+
+```bzl
+load("@rules_python//python:defs.bzl", "py_library")
+load("@rules_ty//ty:defs.bzl", "ty_test")
+
+def my_py_library(name, library):
+    py_library(
+        name = name,
+        ...
+    )
+
+    ty_test(
+        name = name + ".ty_test",
+        targets = [name],
+    )
+```
