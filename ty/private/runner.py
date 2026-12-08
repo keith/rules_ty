@@ -18,39 +18,37 @@ _SUCCESS_LINE = re.compile(
 )
 
 
-def _links(files: dict[str, str]) -> dict[str, str]:
-    """Find the fewest links that place each physical file at its logical path.
+def _link_inputs(files: dict[str, str], directory: Path) -> None:
+    """Link each input from its physical path to its logical path in directory.
 
     Bazel splits a package across output roots when some of its modules are
     generated, and ty does not merge a regular package from several search
-    paths (https://github.com/astral-sh/ty/issues/1749). A directory whose
-    contents share one physical directory is linked as a whole. Any other
-    directory is created, and its entries are linked individually.
+    paths (https://github.com/astral-sh/ty/issues/1749). Inputs are linked one
+    by one, since the directory holding an input can also hold undeclared
+    files, such as the source checkout behind a manifest-only runfiles tree.
     """
-    owners: dict[str, str | None] = {}
+    links: dict[str, str] = {}
     for logical, physical in files.items():
-        while logical:
-            if logical not in owners:
-                owners[logical] = physical
-            elif owners[logical] in (None, physical):
-                break
-            else:
-                owners[logical] = None
-            logical = logical.rpartition("/")[0]
-            physical = physical.rpartition("/")[0]
+        ancestor = logical.rpartition("/")[0]
+        while ancestor and ancestor not in files:
+            ancestor = ancestor.rpartition("/")[0]
+        if not ancestor:
+            links[logical] = physical
+        elif files[ancestor] + logical[len(ancestor) :] != physical:
+            # A directory input brings the inputs inside it, so it can't also
+            # hold one from another root.
+            raise ValueError(f"{logical} overlaps the directory input {ancestor}")
 
-    # Only a directory input can span roots, and its contents aren't listed.
-    if overlaps := [logical for logical in files if owners[logical] is None]:
-        raise ValueError(f"Inputs from several roots overlap {overlaps[0]}")
-    return {
-        logical: physical
-        for logical, physical in owners.items()
-        if physical is not None and owners.get(logical.rpartition("/")[0]) is None
-    }
+    parents: set[Path] = set()
+    for logical, physical in links.items():
+        destination = directory / logical
+        if destination.parent not in parents:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            parents.add(destination.parent)
+        _link(Path(physical), destination)
 
 
 def _link(source: Path, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
         destination.symlink_to(source.absolute())
     elif source.is_dir():
@@ -108,11 +106,9 @@ def _check(
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp, "inputs")
         work.mkdir()
-        for logical, physical in _links(files).items():
-            _link(Path(physical), work / logical)
+        _link_inputs(files, work)
 
-        version = spec["python_version"] or "{}.{}".format(*sys.version_info[:2])
-        environment = _python_environment(Path(temp, "venv"), version)
+        environment = _python_environment(Path(temp, "venv"), spec["python_version"])
         args = ["--python", str(environment)]
         if config := spec["config"]:
             if Path(config).name == "pyproject.toml":

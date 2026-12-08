@@ -1,6 +1,6 @@
 """Collect ty's inputs from Python targets and describe them to the runner."""
 
-load("@rules_python//python:defs.bzl", "PyInfo")
+load("@rules_python//python:defs.bzl", "PyInfo", "PyRuntimeInfo")
 
 PY_TOOLCHAIN = config_common.toolchain_type(Label("@rules_python//python:toolchain_type"), mandatory = False)
 
@@ -32,7 +32,7 @@ def collect_sources(targets, config = None):
 
     Returns:
         A struct with the direct and transitive file depsets, ordered import
-        paths, and the configuration file.
+        paths, the configuration file, and the runtimes of any executables.
     """
     direct = []
     transitive = []
@@ -65,6 +65,7 @@ def collect_sources(targets, config = None):
         direct = depset(transitive = direct),
         transitive = depset(transitive = direct + transitive),
         imports = imports.keys(),
+        runtimes = [target[PyRuntimeInfo] for target in targets if PyRuntimeInfo in target],
     )
 
 def _logical_path(file):
@@ -77,10 +78,17 @@ def _logical_path(file):
 def _logical_and_exec_path(file):
     return [_logical_path(file), file.path]
 
-def _python_version(ctx):
-    toolchain = ctx.toolchains[PY_TOOLCHAIN.toolchain_type]
-    info = getattr(getattr(toolchain, "py3_runtime", None), "interpreter_version_info", None)
-    return "{}.{}".format(info.major, info.minor) if info else None
+def _python_version(ctx, sources):
+    # Binaries and tests provide the runtime of their own configuration, which
+    # python_version can make differ from the configuration checking them.
+    runtimes = sources.runtimes or [ctx.toolchains[PY_TOOLCHAIN.toolchain_type].py3_runtime]
+    versions = {
+        "{}.{}".format(runtime.interpreter_version_info.major, runtime.interpreter_version_info.minor): None
+        for runtime in runtimes
+    }
+    if len(versions) > 1:
+        fail("Targets checked together must use one Python version, not " + " and ".join(sorted(versions)))
+    return versions.keys()[0]
 
 def runner_spec(ctx, sources, binary, args = [], output = None):
     """Describe a check to the runner without flattening its inputs.
@@ -107,7 +115,7 @@ def runner_spec(ctx, sources, binary, args = [], output = None):
         "config": _logical_path(sources.config) if sources.config else None,
         "imports": sources.imports,
         "output": output,
-        "python_version": _python_version(ctx),
+        "python_version": _python_version(ctx, sources),
         "sources": [_logical_path(f) for f in sources.direct.to_list()],
         "workspace": ctx.workspace_name,
     }))

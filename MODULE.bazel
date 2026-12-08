@@ -14,3 +14,4 @@ python.toolchain(
     is_default = True,
     python_version = "3.11",
 )
+python.toolchain(python_version = "3.12")

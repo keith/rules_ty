@@ -1,4 +1,4 @@
-load("@rules_python//python:defs.bzl", "py_library")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 load("//ty:defs.bzl", "ty_test")
 
 py_library(
@@ -9,4 +9,15 @@ py_library(
 ty_test(
     name = "types",
     targets = [":library"],
+)
+
+py_binary(
+    name = "binary",
+    srcs = ["binary.py"],
+    python_version = "3.12",
+)
+
+ty_test(
+    name = "binary_types",
+    targets = [":binary"],
 )

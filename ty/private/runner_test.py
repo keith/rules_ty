@@ -1,41 +1,56 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from ty.private.runner import _links, _search_path
+from ty.private.runner import _link_inputs, _search_path
 
 
-class LinksTest(unittest.TestCase):
-    def test_link_directories_with_one_location(self) -> None:
-        files = {
-            "src/pkg/consumer.py": "src/pkg/consumer.py",
-            "src/other/__init__.py": "src/other/__init__.py",
-            "external/wheel/site-packages": "external/wheel/site-packages",
-        }
-        self.assertEqual(_links(files), {"src": "src", "external": "external"})
+class LinkInputsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.work = self.root / "work"
 
-    def test_open_directories_that_span_roots(self) -> None:
-        files = {
-            "src/pkg/__init__.py": "src/pkg/__init__.py",
-            "src/pkg/generated.pyi": "bin/src/pkg/generated.pyi",
-            "src/pkg/helpers/one.py": "src/pkg/helpers/one.py",
-            "src/pkg/helpers/two.py": "src/pkg/helpers/two.py",
-            "external/wheel/site-packages": "bin/external/wheel/site-packages",
-        }
+    def _files(self, *paths: str) -> dict[str, str]:
+        # Map each logical path to a physical file under a root directory.
+        files: dict[str, str] = {}
+        for path in paths:
+            physical = self.root / path
+            physical.parent.mkdir(parents=True, exist_ok=True)
+            physical.write_text("", encoding="utf-8")
+            files[path.partition("/")[2]] = physical.as_posix()
+        return files
+
+    def test_link_only_declared_files(self) -> None:
+        # A manifest-only runfiles tree points into the source checkout.
+        undeclared = self._files("src/pkg/undeclared.py")
+        _link_inputs(self._files("src/pkg/declared.py"), self.work)
+        self.assertTrue(Path(undeclared["pkg/undeclared.py"]).is_file())
         self.assertEqual(
-            _links(files),
-            {
-                "src/pkg/__init__.py": "src/pkg/__init__.py",
-                "src/pkg/generated.pyi": "bin/src/pkg/generated.pyi",
-                "src/pkg/helpers": "src/pkg/helpers",
-                "external": "bin/external",
-            },
+            [path.name for path in (self.work / "pkg").iterdir()], ["declared.py"]
         )
 
+    def test_merge_packages_across_roots(self) -> None:
+        files = self._files(
+            "src/pkg/__init__.py", "bin/pkg/generated.py", "bin/pkg/tree/module.py"
+        )
+        # A directory input is linked whole, along with the inputs it holds.
+        files["pkg/tree"] = (self.root / "bin/pkg/tree").as_posix()
+        _link_inputs(files, self.work)
+        self.assertEqual(
+            sorted(path.name for path in (self.work / "pkg").iterdir()),
+            ["__init__.py", "generated.py", "tree"],
+        )
+        self.assertTrue((self.work / "pkg/tree/module.py").is_file())
+
     def test_reject_directory_inputs_that_span_roots(self) -> None:
-        source = ("pkg/module.py", "pkg/module.py")
-        tree = ("pkg", "bin/pkg")
+        source = ("pkg/module.py", (self.root / "src/pkg/module.py").as_posix())
+        tree = ("pkg", (self.root / "bin/pkg").as_posix())
         for files in ([source, tree], [tree, source]):
             with self.assertRaises(ValueError):
-                _links(dict(files))
+                _link_inputs(dict(files), self.work)
+        self.assertFalse(self.work.exists())
 
 
 class SearchPathTest(unittest.TestCase):
