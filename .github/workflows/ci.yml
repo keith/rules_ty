@@ -56,12 +56,15 @@ jobs:
   windows:
     name: Windows
     runs-on: windows-latest
+    defaults:
+      run:
+        # Switching shells changes the bash.exe path Bazel uses to start its server.
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - run: bazelisk test //...
       - run: bazelisk build --config=ty //...
       - name: Verify ty rejects invalid Python
-        shell: bash
         run: ./tests/check_failures.py
 
   required:
