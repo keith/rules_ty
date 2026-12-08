@@ -1,7 +1,7 @@
 """Test rule for running ty."""
 
 load("@rules_python//python:defs.bzl", "PyInfo")
-load("//ty/private:sources.bzl", "collect_sources")
+load("//ty/private:sources.bzl", "PY_TOOLCHAIN", "collect_sources", "runner_spec")
 
 def _runfile_path(file, workspace):
     if file.short_path.startswith("../"):
@@ -9,26 +9,14 @@ def _runfile_path(file, workspace):
     return workspace + "/" + file.short_path
 
 def _ty_test_impl(ctx):
-    sources = collect_sources(ctx.attr.targets)
-    paths = [_runfile_path(f, ctx.workspace_name) for f in sources.direct.to_list()]
-    if not paths:
+    sources = collect_sources(ctx.attr.targets, ctx.attr.config)
+    if not sources.direct:
         fail("ty_test targets provide no Python sources (.py) or stubs (.pyi): {}".format(
             ", ".join([str(target.label) for target in ctx.attr.targets]),
         ))
-    inputs = sources.transitive
-    if ctx.attr.config:
-        inputs = depset([ctx.file.config], transitive = [inputs, ctx.attr.config[DefaultInfo].data_runfiles.files])
-    input_paths = [_runfile_path(f, ctx.workspace_name) for f in inputs.to_list()]
-    roots = {path: True for path in sources.imports}
-    for repo in sorted({path.partition("/")[0]: True for path in input_paths}):
-        roots[repo] = True
 
-    manifest = ctx.actions.declare_file(ctx.label.name + ".json")
-    ctx.actions.write(manifest, json.encode({
-        "roots": roots.keys(),
-        "inputs": input_paths,
-        "sources": paths,
-    }))
+    manifest = ctx.actions.declare_file(ctx.label.name + ".ty_inputs")
+    ctx.actions.write(manifest, runner_spec(ctx, sources, _runfile_path(ctx.file._ty, ctx.workspace_name)))
     runner = ctx.executable._runner
     windows = runner.extension == "exe"
 
@@ -48,18 +36,13 @@ def _ty_test_impl(ctx):
 
     runfiles = ctx.runfiles(
         files = [manifest, ctx.file._ty] + companions + ctx.files.data,
-        transitive_files = inputs,
+        transitive_files = sources.transitive,
     ).merge_all([dep[DefaultInfo].default_runfiles for dep in [ctx.attr._runner] + ctx.attr.data])
     environment = {
         key: ctx.expand_make_variables("env", ctx.expand_location(value, targets = ctx.attr.data), {})
         for key, value in ctx.attr.env.items()
     }
-    environment.update({
-        "RULES_TY_INPUTS": _runfile_path(manifest, ctx.workspace_name),
-        "RULES_TY_BINARY": _runfile_path(ctx.file._ty, ctx.workspace_name),
-    })
-    if ctx.file.config:
-        environment["RULES_TY_CONFIG"] = _runfile_path(ctx.file.config, ctx.workspace_name)
+    environment["RULES_TY_INPUTS"] = _runfile_path(manifest, ctx.workspace_name)
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
         RunEnvironmentInfo(environment = environment, inherited_environment = ctx.attr.env_inherit),
@@ -70,6 +53,7 @@ ty_test = rule(
     implementation = _ty_test_impl,
     test = True,
     exec_groups = {"test": exec_group()},
+    toolchains = [PY_TOOLCHAIN],
     attrs = {
         "config": attr.label(allow_single_file = [".toml"], doc = "Optional ty TOML configuration file."),
         "targets": attr.label_list(providers = [PyInfo], mandatory = True, allow_empty = False),
@@ -77,7 +61,7 @@ ty_test = rule(
         "env": attr.string_dict(),
         "env_inherit": attr.string_list(),
         "_runner": attr.label(
-            default = "//ty/private:ty_test_runner",
+            default = "//ty/private:runner",
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),
