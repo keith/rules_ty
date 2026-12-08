@@ -3,9 +3,14 @@
 Bazel rules for running Astral's [ty](https://github.com/astral-sh/ty)
 type checker on Python targets.
 
-## Usage
+# Usage
 
-### Aspects
+## Setup
+
+Checkout [the releases page](https://github.com/keith/rules_ty/releases)
+for the `MODULE.bazel` snippet.
+
+## Aspects
 
 If you want to run ty over all Python targets you're building, you can
 use the provided aspect:
@@ -39,7 +44,7 @@ ty_aspect = make_ty_aspect(
 Then specify your aspect path instead with
 `--aspects=//path/to:ty_aspect.bzl%ty_aspect`.
 
-### Tests
+## Tests
 
 If you would prefer to run `ty` as a test target, you can use the
 `ty_test` rule:
