@@ -1,0 +1,12 @@
+load("@rules_python//python:defs.bzl", "py_library")
+load("//ty:defs.bzl", "ty_test")
+
+py_library(
+    name = "library",
+    srcs = ["version_guard.py"],
+)
+
+ty_test(
+    name = "types",
+    targets = [":library"],
+)
