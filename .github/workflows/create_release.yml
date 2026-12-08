@@ -1,0 +1,39 @@
+name: Create Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New release version, e.g. 0.1.0'
+        required: true
+        type: string
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          archive="rules_ty.$TAG.tar.gz"
+          git archive --format=tar.gz --output="$archive" "$GITHUB_SHA"
+          gh release create "$TAG" "$archive" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+
+  publish:
+    needs: release
+    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@v1.7.0
+    permissions:
+      contents: read
+    with:
+      tag_name: ${{ inputs.tag }}
+      registry_fork: keith/bazel-central-registry
+      draft: false
+      attest: false
+      download_default_release_artifacts: false
+    secrets:
+      publish_token: ${{ secrets.BCR_PUBLISH_TOKEN }}
