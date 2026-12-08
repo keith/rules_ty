@@ -9,6 +9,7 @@ import sys
 
 
 def _expect_failure(bazel: str, args: list[str], expected_code: int) -> None:
+    print(f"Checking bazel {' '.join(args)} (expect exit {expected_code})", flush=True)
     result = subprocess.run(
         [bazel, *args],
         check=False,
@@ -16,8 +17,8 @@ def _expect_failure(bazel: str, args: list[str], expected_code: int) -> None:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
-    sys.stdout.buffer.write(result.stdout)
     if result.returncode != expected_code:
+        sys.stderr.buffer.write(result.stdout)
         sys.exit(
             f"Expected Bazel exit {expected_code} for {args}, got {result.returncode}"
         )
