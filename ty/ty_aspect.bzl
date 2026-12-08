@@ -1,7 +1,7 @@
 """Bazel aspect and test for the ty Python type checker."""
 
 load("@rules_python//python:defs.bzl", "PyInfo")
-load("//ty/private:sources.bzl", "direct_sources", "is_python_source")
+load("//ty/private:sources.bzl", "collect_sources", "is_python_source")
 load(":ty_test.bzl", _ty_test = "ty_test")
 
 ty_test = _ty_test
@@ -18,12 +18,11 @@ def _ty_impl(target, ctx):
     if target.label.workspace_root or PyInfo not in target:
         return []
 
-    info = target[PyInfo]
-    srcs = direct_sources(target, info).to_list()
+    sources = collect_sources([target])
     reports = []
-    if srcs and not any([tag in ctx.rule.attr.tags for tag in ctx.attr._suppression_tags]):
+    if sources.direct and not any([tag in ctx.rule.attr.tags for tag in ctx.attr._suppression_tags]):
         report = ctx.actions.declare_file(ctx.label.name + ".ty.ok")
-        inputs = depset(srcs, transitive = [info.transitive_original_sources, info.transitive_pyi_files, info.transitive_sources])
+        inputs = sources.transitive
         roots = {}
         python_roots = {}
         for f in inputs.to_list():
@@ -34,7 +33,7 @@ def _ty_impl(target, ctx):
 
         # Keep rules_python's import order, followed by the repository roots.
         search_paths = []
-        for path in info.imports.to_list():
+        for path in sources.imports:
             repo, _, suffix = path.partition("/")
             repo = "" if repo in [ctx.workspace_name, "_main"] else "external/" + repo
             logical = _join(repo, suffix)
@@ -58,7 +57,7 @@ def _ty_impl(target, ctx):
             "config": config.path if config else None,
             "layout": layout,
             "roots": search_paths,
-            "sources": [f.path for f in srcs],
+            "sources": [f.path for f in sources.direct.to_list()],
         }))
         spec.set_param_file_format("multiline")
         spec.use_param_file("%s", use_always = True)

@@ -43,6 +43,12 @@ jobs:
           --extra_execution_platforms=//tests/platforms:linux_x86_64
           //tests/native_extension:codec //tests/native_extension:codec_types
 
+      - name: Check type-only dependencies with rules_python 2.5.2
+        if: matrix.bazel == 'latest'
+        run: |
+          echo 'single_version_override(module_name = "rules_python", version = "2.5.2")' >> MODULE.bazel
+          bazelisk test --config=ty //tests/native_extension/...
+
   macos:
     name: macOS
     runs-on: macos-latest

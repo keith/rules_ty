@@ -11,12 +11,37 @@ py_library(
 py_library(
     name = "codec",
     srcs = ["codec.py"],
+    imports = ["."],
     pyi_deps = [":codec_stub"],
 )
 
 ty_test(
     name = "codec_types",
     targets = [":codec"],
+)
+
+# Check the same imports through a direct pyi_deps edge and through a
+# dependency that forwards that edge.
+py_library(
+    name = "type_only",
+    srcs = ["type_only/consumer.py"],
+    pyi_deps = [":codec"],
+)
+
+py_library(
+    name = "transitive_type_only",
+    srcs = ["type_only/consumer.py"],
+    deps = [":type_only"],
+)
+
+ty_test(
+    name = "type_only_types",
+    targets = [":type_only"],
+)
+
+ty_test(
+    name = "transitive_type_only_types",
+    targets = [":transitive_type_only"],
 )
 
 py_library(

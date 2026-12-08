@@ -1,7 +1,7 @@
 """Test rule for running ty."""
 
 load("@rules_python//python:defs.bzl", "PyInfo")
-load("//ty/private:sources.bzl", "direct_sources")
+load("//ty/private:sources.bzl", "collect_sources")
 
 def _runfile_path(file, workspace):
     if file.short_path.startswith("../"):
@@ -9,25 +9,17 @@ def _runfile_path(file, workspace):
     return workspace + "/" + file.short_path
 
 def _ty_test_impl(ctx):
-    infos = [target[PyInfo] for target in ctx.attr.targets]
-    checked = depset(transitive = [direct_sources(target, target[PyInfo]) for target in ctx.attr.targets])
-    paths = [_runfile_path(f, ctx.workspace_name) for f in checked.to_list()]
-    inputs = depset(transitive = [checked] + [
-        files
-        for info in infos
-        for files in [info.transitive_original_sources, info.transitive_pyi_files, info.transitive_sources]
-    ])
+    sources = collect_sources(ctx.attr.targets)
+    paths = [_runfile_path(f, ctx.workspace_name) for f in sources.direct.to_list()]
     if not paths:
         fail("ty_test targets provide no Python sources (.py) or stubs (.pyi): {}".format(
             ", ".join([str(target.label) for target in ctx.attr.targets]),
         ))
+    inputs = sources.transitive
     if ctx.attr.config:
         inputs = depset([ctx.file.config], transitive = [inputs, ctx.attr.config[DefaultInfo].data_runfiles.files])
     input_paths = [_runfile_path(f, ctx.workspace_name) for f in inputs.to_list()]
-    roots = {}
-    for info in infos:
-        for path in info.imports.to_list():
-            roots[path] = True
+    roots = {path: True for path in sources.imports}
     for repo in sorted({path.partition("/")[0]: True for path in input_paths}):
         roots[repo] = True
 
