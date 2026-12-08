@@ -2,11 +2,17 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+# ty's --quiet also hides diagnostics. Suppress only the plain or colored success line.
+_SUCCESS_LINE = re.compile(
+    rb"(?:\x1b\[[\d;]*m)*All checks passed!(?:\x1b\[[\d;]*m)*\r?\n"
+)
 
 
 def _package_links(files: dict[str, str]) -> dict[str, str]:
@@ -95,14 +101,19 @@ def _main() -> int:
         params = Path(temp) / "ty.args"
         params.write_text("\n".join(args) + "\n", encoding="utf-8")
         # Match the casing of ty's canonical import roots on Windows.
-        result = subprocess.run(
+        with subprocess.Popen(
             [Path(binary).absolute(), "check", "@" + str(params)],
             cwd=work.resolve(),
-            check=False,
-        )
-    if result.returncode == 0:
+            stdout=subprocess.PIPE,
+        ) as process:
+            assert process.stdout is not None
+            for line in process.stdout:
+                if not _SUCCESS_LINE.fullmatch(line):
+                    sys.stdout.buffer.write(line)
+            returncode = process.wait()
+    if returncode == 0:
         Path(output).touch()
-    return result.returncode
+    return returncode
 
 
 if __name__ == "__main__":
