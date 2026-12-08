@@ -1,4 +1,4 @@
-load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@rules_python//python:defs.bzl", "py_library")
 load("//ty:defs.bzl", "ty_test")
 
 py_library(
@@ -31,7 +31,7 @@ ty_test(
     targets = [":invalid"],
 )
 
-py_binary(
+py_library(
     name = "check_failures",
     testonly = True,
     srcs = ["check_failures.py"],

@@ -13,7 +13,6 @@ def _expect_failure(bazel: str, args: list[str], expected_code: int) -> None:
     result = subprocess.run(
         [bazel, *args],
         check=False,
-        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
@@ -27,6 +26,9 @@ def _expect_failure(bazel: str, args: list[str], expected_code: int) -> None:
 
 
 if __name__ == "__main__":
+    if "BUILD_WORKSPACE_DIRECTORY" in os.environ or "TEST_SRCDIR" in os.environ:
+        sys.exit("Run ./tests/check_failures.py directly from the repository root.")
+
     # Windows runners provide bazelisk.cmd through npm.
     bazel = shutil.which("bazelisk")
     if bazel is None:
@@ -40,7 +42,6 @@ if __name__ == "__main__":
             "mnemonic(TyCheck, @rules_python//python/runfiles)",
             "--output=text",
         ],
-        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
     )
     if external_actions.strip():
         sys.exit("The aspect registered a TyCheck action for an external library")
@@ -64,7 +65,6 @@ if __name__ == "__main__":
             "--output_groups=ty",
             "//tests/wheel:direct_only",
         ],
-        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
         check=True,
     )
 
@@ -76,6 +76,5 @@ if __name__ == "__main__":
             "--output_groups=ty",
             "//tests/generated_package:library",
         ],
-        cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
         check=True,
     )
