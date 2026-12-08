@@ -24,13 +24,13 @@ build --output_groups=+ty
 You can also create a `ty_aspect` with some custom behavior if needed:
 
 ```bzl
-load("@rules_ty//ty:defs.bzl", "ty_aspect")
+load("@rules_ty//ty:defs.bzl", "make_ty_aspect")
 
 ty_aspect = make_ty_aspect(
     # Optionally list extra arguments to pass to ty
     args = [...],
     # Optionally specify a config file
-    config_file = "//:pyproject.toml",
+    config = Label("//:pyproject.toml"),
     # Optionally specify tags that disables ty if the target has them
     suppression_tags = ["skip-ty"],
 )
