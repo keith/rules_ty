@@ -3,13 +3,14 @@
 """Verify that ty will fail on invalid code."""
 
 import os
+import shutil
 import subprocess
 import sys
 
 
-def expect_failure(args: list[str], expected_code: int) -> None:
+def _expect_failure(bazel: str, args: list[str], expected_code: int) -> None:
     result = subprocess.run(
-        ["bazelisk", *args],
+        [bazel, *args],
         check=False,
         cwd=os.environ.get("BUILD_WORKSPACE_DIRECTORY"),
         stdout=subprocess.PIPE,
@@ -25,9 +26,14 @@ def expect_failure(args: list[str], expected_code: int) -> None:
 
 
 if __name__ == "__main__":
+    # Windows runners provide bazelisk.cmd through npm.
+    bazel = shutil.which("bazelisk")
+    if bazel is None:
+        sys.exit("bazelisk was not found on PATH")
+
     external_actions = subprocess.check_output(
         [
-            "bazelisk",
+            bazel,
             "aquery",
             "--config=ty",
             "mnemonic(TyCheck, @rules_python//python/runfiles)",
@@ -45,11 +51,13 @@ if __name__ == "__main__":
         "//tests/generated_package",
         "//tests/generated_sources",
     ):
-        expect_failure(["test", "--test_output=errors", package + ":invalid_types"], 3)
-        expect_failure(["build", "--config=ty", package + ":invalid"], 1)
+        _expect_failure(
+            bazel, ["test", "--test_output=errors", package + ":invalid_types"], 3
+        )
+        _expect_failure(bazel, ["build", "--config=ty", package + ":invalid"], 1)
     subprocess.run(
         [
-            "bazelisk",
+            bazel,
             "build",
             "--aspects=//tests/wheel:aspect.bzl%wheel_aspect",
             "--output_groups=ty",
@@ -61,7 +69,7 @@ if __name__ == "__main__":
 
     subprocess.run(
         [
-            "bazelisk",
+            bazel,
             "build",
             "--aspects=//tests/generated_package:stub.bzl%configured_aspect",
             "--output_groups=ty",

@@ -94,8 +94,11 @@ def _main() -> int:
         args.extend(layout[src] if links else src for src in inputs["sources"])
         params = Path(temp) / "ty.args"
         params.write_text("\n".join(args) + "\n", encoding="utf-8")
+        # Match the casing of ty's canonical import roots on Windows.
         result = subprocess.run(
-            [Path(binary).absolute(), "check", "@" + str(params)], cwd=work, check=False
+            [Path(binary).absolute(), "check", "@" + str(params)],
+            cwd=work.resolve(),
+            check=False,
         )
     if result.returncode == 0:
         Path(output).touch()
