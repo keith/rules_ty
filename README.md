@@ -56,7 +56,7 @@ ty_test(
     name = "library_types_test",
     targets = [":library"],
     # Optional config file
-    # config = "//:pyproject.toml"
+    config = "//:pyproject.toml"
 )
 ```
 
